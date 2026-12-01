@@ -260,8 +260,10 @@ class Peers extends ChangeNotifier {
     }
 
     for (var peer in peers) {
-      final state = onlineStates[peer.id];
-      peer.online = state != null && state != false;
+      if (onlineStates.containsKey(peer.id)) {
+        final state = onlineStates[peer.id];
+        peer.online = state != null && state != false;
+      }
     }
     event = UpdateEvent.load;
     notifyListeners();

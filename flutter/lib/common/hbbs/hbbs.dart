@@ -102,7 +102,7 @@ class PeerPayload {
         note = json['note'] ?? '';
 
   static Peer toPeer(PeerPayload p) {
-    return Peer.fromJson({
+    final peer = Peer.fromJson({
       "id": p.id,
       'loginName': p.user_name,
       "username": p.info['username'] ?? '',
@@ -111,6 +111,8 @@ class PeerPayload {
       "device_group_name": p.device_group_name,
       "note": p.note,
     });
+    peer.online = p.status == 1;
+    return peer;
   }
 
   static String? _platform(dynamic field) {

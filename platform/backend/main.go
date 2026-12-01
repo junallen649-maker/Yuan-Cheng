@@ -51,6 +51,7 @@ func main() {
 
 		api.GET("/login-options", h.HandleLoginOptions)
 		api.POST("/login", h.HandleClientLogin)
+		api.POST("/peers/online", h.HandleClientPeersOnline)
 
 		authedClient := api.Group("")
 		authedClient.Use(auth.RequireUser(db, jwtSecret))

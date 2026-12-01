@@ -36,6 +36,7 @@ func setupTestHandler(t *testing.T) (*Handler, *gin.Engine) {
 	r.POST("/api/heartbeat", h.HandleHeartbeat)
 	r.POST("/api/command/ack", h.HandleCommandAck)
 	r.POST("/api/login", h.HandleClientLogin)
+	r.POST("/api/peers/online", h.HandleClientPeersOnline)
 
 	authedClient := r.Group("/api")
 	authedClient.Use(auth.RequireUser(db, secret))
@@ -560,5 +561,28 @@ func TestBytesCodecAndHbbsProbeOnline(t *testing.T) {
 	}
 	if !out.HbbsReachable || out.Total != 2 || out.OnlineCount != 1 || !out.States["agent-s1"].Online || out.States["agent-s2"].Online {
 		t.Fatalf("unexpected HandleProbeDevices result: %+v", out)
+	}
+
+	// Verify POST /api/peers/online splits live vs stale vs unknown IDs
+	wPeersOnline := httptest.NewRecorder()
+	reqPeersOnline := httptest.NewRequest(
+		http.MethodPost,
+		"/api/peers/online",
+		bytes.NewReader([]byte(`{"ids":["agent-s1","agent-s2","unknown-999","agent-s1",""]}`)),
+	)
+	reqPeersOnline.Header.Set("Content-Type", "application/json")
+	r.ServeHTTP(wPeersOnline, reqPeersOnline)
+	if wPeersOnline.Code != http.StatusOK {
+		t.Fatalf("HandleClientPeersOnline failed: %d %s", wPeersOnline.Code, wPeersOnline.Body.String())
+	}
+	var onlineOut struct {
+		Onlines  []string `json:"onlines"`
+		Offlines []string `json:"offlines"`
+	}
+	if err := json.Unmarshal(wPeersOnline.Body.Bytes(), &onlineOut); err != nil {
+		t.Fatalf("decode peers online resp: %v", err)
+	}
+	if len(onlineOut.Onlines) != 1 || onlineOut.Onlines[0] != "agent-s1" || len(onlineOut.Offlines) != 2 {
+		t.Fatalf("unexpected HandleClientPeersOnline result: %+v", onlineOut)
 	}
 }

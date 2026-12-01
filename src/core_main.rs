@@ -322,7 +322,7 @@ pub fn core_main() -> Option<Vec<String>> {
     #[cfg(all(windows, feature = "flutter"))]
     let is_headless_agent = is_agent
         && !has_show_ui_flag
-        && !args.iter().any(|a| a == "--server" || a == "--service");
+        && (args.is_empty() || crate::common::is_empty_uni_link(&args[0]));
     #[cfg(not(all(windows, feature = "flutter")))]
     let is_headless_agent = false;
 

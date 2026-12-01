@@ -5319,6 +5319,9 @@ pub mod peer_online {
                 }
                 Err(e) => {
                     log::debug!("query onlines, {}", &e);
+                    if let Ok((onlines, offlines)) = query_online_states_api(&ids).await {
+                        f(onlines, offlines);
+                    }
                 }
             }
         }
@@ -5409,6 +5412,34 @@ pub mod peer_online {
         bail!("Failed to query online states, no online response");
     }
 
+    #[derive(serde_derive::Deserialize)]
+    struct ApiPeersOnlineResp {
+        #[serde(default)]
+        onlines: Vec<String>,
+        #[serde(default)]
+        offlines: Vec<String>,
+    }
+
+    fn parse_online_states_api(body: &str) -> ResultType<(Vec<String>, Vec<String>)> {
+        let resp: ApiPeersOnlineResp = serde_json::from_str(body)?;
+        Ok((resp.onlines, resp.offlines))
+    }
+
+    async fn query_online_states_api(ids: &[String]) -> ResultType<(Vec<String>, Vec<String>)> {
+        if ids.is_empty() {
+            return Ok((Vec::new(), Vec::new()));
+        }
+        let api_server = crate::ui_interface::get_api_server();
+        let api_server = api_server.trim_end_matches('/');
+        if api_server.is_empty() {
+            bail!("API server is empty");
+        }
+        let url = format!("{api_server}/api/peers/online");
+        let body = serde_json::json!({ "ids": ids }).to_string();
+        let resp = crate::post_request(url, body, "").await?;
+        parse_online_states_api(&resp)
+    }
+
     #[cfg(test)]
     mod tests {
         use crate::client::Client;
@@ -5425,6 +5456,14 @@ pub mod peer_online {
 
             assert!(Client::is_expected_webrtc_ice_candidate(&ice, "session-a"));
             assert!(!Client::is_expected_webrtc_ice_candidate(&ice, "session-b"));
+        }
+
+        #[test]
+        fn parse_online_states_api_splits_onlines_and_offlines() {
+            let body = r#"{"onlines":["1149968293","11035972"],"offlines":["1827250380"]}"#;
+            let (onlines, offlines) = super::parse_online_states_api(body).expect("valid json");
+            assert_eq!(onlines, vec!["1149968293", "11035972"]);
+            assert_eq!(offlines, vec!["1827250380"]);
         }
 
         #[tokio::test]

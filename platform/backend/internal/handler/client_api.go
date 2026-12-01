@@ -1020,6 +1020,73 @@ func (h *Handler) HandleClientPeers(c *gin.Context) {
 	})
 }
 
+type peersOnlineReq struct {
+	IDs []string `json:"ids"`
+}
+
+func (h *Handler) HandleClientPeersOnline(c *gin.Context) {
+	var req peersOnlineReq
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid peers online payload"})
+		return
+	}
+
+	const maxQueryIDs = 500
+	seen := make(map[string]struct{}, len(req.IDs))
+	ids := make([]string, 0, len(req.IDs))
+	for _, raw := range req.IDs {
+		id := strings.TrimSpace(raw)
+		if id == "" {
+			continue
+		}
+		if _, exists := seen[id]; exists {
+			continue
+		}
+		seen[id] = struct{}{}
+		ids = append(ids, id)
+		if len(ids) >= maxQueryIDs {
+			break
+		}
+	}
+
+	if len(ids) == 0 {
+		c.JSON(http.StatusOK, gin.H{
+			"onlines":  []string{},
+			"offlines": []string{},
+		})
+		return
+	}
+
+	var devices []model.Device
+	h.DB.Select("id, client_role, last_seen_at").Where("id IN ?", ids).Find(&devices)
+	devByID := make(map[string]model.Device, len(devices))
+	for _, d := range devices {
+		devByID[d.ID] = d
+	}
+
+	hbbsStates, hbbsReachable, _ := h.probeLiveStates(ids)
+	onlines := make([]string, 0, len(ids))
+	offlines := make([]string, 0, len(ids))
+	for _, id := range ids {
+		d, ok := devByID[id]
+		if !ok {
+			offlines = append(offlines, id)
+			continue
+		}
+		h.applyDeviceLiveStatus(&d, hbbsStates, hbbsReachable)
+		if d.Online {
+			onlines = append(onlines, id)
+		} else {
+			offlines = append(offlines, id)
+		}
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"onlines":  onlines,
+		"offlines": offlines,
+	})
+}
+
 func (h *Handler) HandleGetAB(c *gin.Context) {
 	u := c.MustGet("user").(*model.User)
 	var ab model.PersonalAddressBook
