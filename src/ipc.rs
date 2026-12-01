@@ -967,7 +967,7 @@ async fn handle(data: Data, stream: &mut Connection) {
                         None
                     };
                 } else if name == "hide_cm" {
-                    value = if crate::hbb_common::config::is_incoming_only() {
+                    value = if hbb_common::config::is_incoming_only() {
                         Some("true".to_owned())
                     } else if crate::hbbs_http::sync::is_pro() || crate::common::is_custom_client()
                     {
