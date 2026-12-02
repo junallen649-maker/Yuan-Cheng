@@ -140,6 +140,8 @@ pub fn core_main() -> Option<Vec<String>> {
         || env_appname.contains("被控")
         || is_agent_reg);
 
+    let is_cm = args.first().map(|a| a == "--cm").unwrap_or(false);
+
     if is_agent {
         config::HARD_SETTINGS.write().unwrap().insert("conn-type".to_string(), "incoming".to_string());
         config::Config::set_option("client-role".to_string(), "agent".to_string());
@@ -149,7 +151,7 @@ pub fn core_main() -> Option<Vec<String>> {
         if has_hidden_flag || (args.is_empty() && !has_show_ui_flag) {
             flutter_args.push("--hidden".to_string());
         }
-    } else {
+    } else if !is_cm {
         config::HARD_SETTINGS.write().unwrap().remove("conn-type");
         config::Config::set_option("client-role".to_string(), "console".to_string());
         config::Config::set_option("conn-type".to_string(), "".to_string());
@@ -254,9 +256,10 @@ pub fn core_main() -> Option<Vec<String>> {
     }
 
     #[cfg(windows)]
-    let is_agent_setup = is_agent && (
-        args.iter().any(|a| a == "--install-agent" || (a == "--silent-install" && args.iter().any(|x| x == "--agent")))
-    );
+    let is_agent_setup = is_agent
+        && args
+            .iter()
+            .any(|a| a == "--install-agent" || a == "--silent-install");
 
     #[cfg(windows)]
     if is_agent_setup {
@@ -267,13 +270,22 @@ pub fn core_main() -> Option<Vec<String>> {
 
         if !crate::platform::is_installed() {
             if !crate::platform::windows::is_elevated(None).unwrap_or(false) {
-                let joined_args = args.join(" ");
+                let joined_args = if args.iter().any(|a| a == "--install-agent") {
+                    args.join(" ")
+                } else {
+                    format!("{} --agent", args.join(" "))
+                };
                 let _ = crate::platform::windows::elevate(&joined_args);
                 return None;
             }
             let options = crate::platform::get_silent_install_options(None);
-            let _ = crate::platform::install_me(options, "".to_owned(), true, false);
+            if let Err(err) = crate::platform::install_me(options, "".to_owned(), true, false) {
+                log::error!("Failed to install agent service: {err}");
+            } else {
+                crate::platform::windows::uninstall_user_autostart();
+            }
         } else {
+            crate::platform::windows::uninstall_user_autostart();
             let _ = crate::platform::windows::start_service();
         }
         return None;
@@ -312,6 +324,18 @@ pub fn core_main() -> Option<Vec<String>> {
     // with a per-user Run entry. The helper is a no-op when the value already matches.
     #[cfg(windows)]
     if is_agent && !crate::platform::is_installed() {
+        if !has_show_ui_flag
+            && (args.is_empty() || crate::common::is_empty_uni_link(&args[0]))
+            && crate::platform::windows::is_elevated(None).unwrap_or(false)
+        {
+            let options = crate::platform::get_silent_install_options(None);
+            if let Err(err) = crate::platform::install_me(options, "".to_owned(), true, false) {
+                log::error!("Failed to install elevated agent service: {err}");
+            } else {
+                crate::platform::windows::uninstall_user_autostart();
+                return None;
+            }
+        }
         crate::platform::windows::install_user_autostart();
     }
     #[cfg(windows)]

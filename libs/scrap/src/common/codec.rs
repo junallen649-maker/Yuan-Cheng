@@ -851,6 +851,9 @@ impl Decoder {
 pub fn enable_hwcodec_option() -> bool {
     use base::config::keys::OPTION_ENABLE_HWCODEC;
 
+    if cfg!(target_os = "windows") {
+        return Config::get_option(OPTION_ENABLE_HWCODEC) == "Y";
+    }
     if !cfg!(target_os = "ios") {
         return option2bool(
             OPTION_ENABLE_HWCODEC,
@@ -864,10 +867,7 @@ pub fn enable_vram_option(encode: bool) -> bool {
     use base::config::keys::OPTION_ENABLE_HWCODEC;
 
     if cfg!(windows) {
-        let enable = option2bool(
-            OPTION_ENABLE_HWCODEC,
-            &Config::get_option(OPTION_ENABLE_HWCODEC),
-        );
+        let enable = Config::get_option(OPTION_ENABLE_HWCODEC) == "Y";
         if encode {
             enable && enable_directx_capture()
         } else {

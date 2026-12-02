@@ -722,6 +722,13 @@ class _GeneralState extends State<_General> {
           context,
           'Enable hardware codec',
           kOptionEnableHwcodec,
+          optGetter: isWindows
+              ? () => bind.mainGetOptionSync(key: kOptionEnableHwcodec) == 'Y'
+              : null,
+          optSetter: isWindows
+              ? (k, v) async =>
+                  await bind.mainSetOption(key: k, value: v ? 'Y' : 'N')
+              : null,
           update: (bool v) {
             if (v) {
               bind.mainCheckHwcodec();

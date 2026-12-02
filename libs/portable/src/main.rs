@@ -310,10 +310,23 @@ fn main() -> Result<(), String> {
         is_agent_launch,
     ) {
         if is_agent_launch {
-            // A double-click never raises UAC. The binary starts headless and decides on
-            // its own whether it can register a service; service installs are triggered
-            // explicitly by an administrator or by GPO.
-            args = vec!["--agent".to_owned(), "--hidden".to_owned()];
+            #[cfg(windows)]
+            let is_elevated = win::is_elevated();
+            #[cfg(not(windows))]
+            let is_elevated = false;
+
+            if is_agent_setup || (args.is_empty() && is_elevated) {
+                args = vec!["--install-agent".to_owned()];
+            } else if args.is_empty() {
+                // A double-click never raises UAC. The binary starts headless and decides on
+                // its own whether it can register a service; service installs are triggered
+                // explicitly by an administrator or by GPO.
+                args = vec!["--agent".to_owned(), "--hidden".to_owned()];
+            } else if !args.iter().any(|a| {
+                a == "--agent" || a == "--incoming" || a == "--console" || a == "--outgoing"
+            }) {
+                args.push("--agent".to_owned());
+            }
         } else if click_setup {
             args = vec!["--install".to_owned()];
         } else if quick_support {
@@ -324,7 +337,12 @@ fn main() -> Result<(), String> {
             }
         }
         let is_silent = args.iter().any(|a| {
-            a == "--silent-install" || a == "--tray" || a == "--server" || a == "--service" || a == "--hidden"
+            a == "--silent-install"
+                || a == "--tray"
+                || a == "--server"
+                || a == "--service"
+                || a == "--hidden"
+                || a == "--install-agent"
         });
         if !is_silent {
             ui = true;

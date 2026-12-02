@@ -4513,6 +4513,19 @@ pub fn install_user_autostart() {
     }
 }
 
+/// Remove the per-user Run entry created by `install_user_autostart`, e.g. when upgrading to
+/// a LocalSystem service installation.
+pub fn uninstall_user_autostart() {
+    let name = crate::get_app_name();
+    let Ok(run) = RegKey::predef(HKEY_CURRENT_USER).open_subkey_with_flags(
+        "Software\\Microsoft\\Windows\\CurrentVersion\\Run",
+        KEY_SET_VALUE,
+    ) else {
+        return;
+    };
+    let _ = run.delete_value(&name);
+}
+
 /// Ensure per-user Desktop and Start Menu shortcuts exist for a user-level Console
 /// launch so no manual install step or UAC prompt is required. Idempotent: writes `.lnk`
 /// files only when missing or when the target executable path changes.
